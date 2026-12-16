@@ -108,12 +108,18 @@ def risky(data):
     return (data.X[:, i_tax] == 0) & (data.X[:, i_co] == 0) & (data.X[:, i_mix] == 0)
 
 
-def decide(data, p, policy):
-    """Clusters (rid -> label) and the review queue."""
+def decide(data, p, policy, held=None):
+    """Clusters (rid -> label) and the review queue. `held`: a mask of pairs that never merge
+    automatically; by default, `risky(data)` when the policy asks for it."""
     order = np.argsort(-p)
     cannot = [data.pairs[i] for i in np.where(p < policy.t_never)[0]]
     g = Groups([r["rid"] for r in data.world.records], cannot, data.ix.tax if policy.tax_guard else None)
-    hold = risky(data) if policy.persons_need_tax_id else np.zeros(len(p), dtype=bool)
+    if held is not None:
+        hold = held
+    elif policy.persons_need_tax_id:
+        hold = risky(data)
+    else:
+        hold = np.zeros(len(p), dtype=bool)
     for i in order:
         if p[i] < policy.t_merge:
             break

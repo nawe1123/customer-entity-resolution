@@ -9,7 +9,8 @@ import re
 import unicodedata
 
 LEGAL_FORM = re.compile(
-    r"\b(S ?R ?L|S ?A ?S|S ?A ?C ?I ?F ?I?|S ?A|S ?H|S ?C|SOCIEDAD (ANONIMA|DE HECHO)|Y CIA|HNOS)\b"
+    r"\b(SOC(IEDAD)? COOP(ERATIVA)? (LTDA|LIMITADA)|COOP(ERATIVA)? (LTDA|LIMITADA)|SOC(IEDAD)? (ANONIMA|DE HECHO)"
+    r"|S ?A ?I ?C ?(I ?)?F ?(E ?)?I|S ?A ?C ?I ?F ?I?|S ?R ?L|S ?A ?S|S ?C ?L|S ?A|S ?H|S ?C|LTDA|Y CIA|HNOS)\b"
 )
 FILLER = {"Y", "E", "DE", "DEL", "LA", "EL", "LOS", "LAS"}
 # Argentine CUIT: 2-digit type, 8-digit body, mod-11 check digit.
@@ -23,7 +24,8 @@ def clean(s):
 
 
 def norm(s):
-    """Upper case, no accents or punctuation, no legal form."""
+    """Upper case, no accents or punctuation, no legal form, nothing in parentheses."""
+    s = re.sub(r"\([^)]*\)?", " ", str(s or ""))
     return re.sub(r"\s+", " ", LEGAL_FORM.sub(" ", clean(s))).strip()
 
 
@@ -38,6 +40,24 @@ def is_company(name):
 def legal_form(name):
     m = LEGAL_FORM.search(clean(name))
     return m.group(0).replace(" ", "") if m else ""
+
+
+def canonical_form(name):
+    """The legal form as a type of entity: SA, SRL, SAS, SH, COOP or SC ("" when the name has
+    none). Spellings collapse ("S.R.L.", "SRL", "S R L"); different types do not. Text in
+    parentheses is ignored ("AVANZAR S.A. (Ex AVANZAR S.R.L.)" is an SA)."""
+    s = clean(re.sub(r"\([^)]*\)?", " ", str(name or "")))
+    for m in LEGAL_FORM.finditer(s):
+        f = m.group(0).replace(" ", "")
+        if "COOP" in f or f in ("SCL", "LTDA"):
+            return "COOP"
+        if "ANONIMA" in f or f == "SA" or f.startswith(("SAIC", "SACIF")):
+            return "SA"
+        if "HECHO" in f or f == "SH":
+            return "SH"
+        if f in ("SRL", "SAS", "SC"):
+            return f
+    return ""
 
 
 def compatible(a, b):

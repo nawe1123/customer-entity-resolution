@@ -8,3 +8,4 @@ __pycache__/
 
 # local runs; the committed results live in docs/
 results/
+data/

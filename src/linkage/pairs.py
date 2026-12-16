@@ -85,7 +85,6 @@ def candidates(ix, max_block=400, named_only=True):
 def features(ix, a, b):
     ra, rb = ix.rec[a], ix.rec[b]
     ta, tb = ix.tax[a], ix.tax[b]
-    na, nb = ix.norm[a], ix.norm[b]
     f = {
         "tax_equal": float(bool(ta) and ta == tb),
         "tax_conflict": float(bool(ta) and bool(tb) and ta != tb),
@@ -96,30 +95,35 @@ def features(ix, a, b):
         "form_equal": float(bool(ix.form[a]) and ix.form[a] == ix.form[b]),
         "same_system": float(ra["system"] == rb["system"]),
     }
-    if na and nb:
-        sa, sb = set(ix.tok[a]), set(ix.tok[b])
-        shared, diff = sa & sb, sa ^ sb
-        total = sum(ix.idf.get(t, 0) for t in sa | sb) or 1.0
-        f.update({
-            "jaro_winkler": JaroWinkler.similarity(na, nb),
-            "token_sort": fuzz.token_sort_ratio(na, nb) / 100,
-            "token_set": fuzz.token_set_ratio(na, nb) / 100,
-            "partial": fuzz.partial_ratio(na, nb) / 100,
-            "compatible": float(compatible(ra["name"], rb["name"])),
-            "shared_idf": sum(ix.idf.get(t, 0) for t in shared) / total,
-            "missing_idf": sum(ix.idf.get(t, 0) for t in diff) / total,
-            "name_freq": math.log(ix.name_count[na]) if na == nb else 0.0,
-            "len_diff": abs(len(sa) - len(sb)),
-            "first_initial_equal": float(min(sa or {""})[:1] == min(sb or {""})[:1]),
-        })
-    else:
-        f.update({k: np.nan for k in NAME})
+    f.update(name_features(ix, a, b))
     f.update(behaviour_features(ix, a, b))
     era = tuple(sorted((ra["system"], rb["system"]), key=SYSTEMS.index))
     f["era_legacy_interim"] = float(era == ("legacy", "interim"))
     f["era_legacy_odoo"] = float(era == ("legacy", "odoo"))
     f["era_interim_odoo"] = float(era == ("interim", "odoo"))
     return f
+
+
+def name_features(ix, a, b):
+    """The NAME group. `ix` needs: rec (with "name"), norm, tok, idf, name_count."""
+    na, nb = ix.norm[a], ix.norm[b]
+    if not (na and nb):
+        return {k: np.nan for k in NAME}
+    sa, sb = set(ix.tok[a]), set(ix.tok[b])
+    shared, diff = sa & sb, sa ^ sb
+    total = sum(ix.idf.get(t, 0) for t in sa | sb) or 1.0
+    return {
+        "jaro_winkler": JaroWinkler.similarity(na, nb),
+        "token_sort": fuzz.token_sort_ratio(na, nb) / 100,
+        "token_set": fuzz.token_set_ratio(na, nb) / 100,
+        "partial": fuzz.partial_ratio(na, nb) / 100,
+        "compatible": float(compatible(ix.rec[a]["name"], ix.rec[b]["name"])),
+        "shared_idf": sum(ix.idf.get(t, 0) for t in shared) / total,
+        "missing_idf": sum(ix.idf.get(t, 0) for t in diff) / total,
+        "name_freq": math.log(ix.name_count[na]) if na == nb else 0.0,
+        "len_diff": abs(len(sa) - len(sb)),
+        "first_initial_equal": float(min(sa or {""})[:1] == min(sb or {""})[:1]),
+    }
 
 
 def behaviour_features(ix, a, b):
